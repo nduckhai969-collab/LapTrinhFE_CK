@@ -1,3 +1,18 @@
+export interface ChatMessage {
+  id: number | string;
+  name: string;
+  to: string;
+  mes: string;
+  createAt: string;
+  type: 0 | 1;
+}
+
+export interface SendChatPayload {
+  type: 'room' | 'people';
+  to: string;
+  mes: string;
+}
+
 export type MessageType = 'text' | 'image' | 'file' | 'audio' | 'video' | 'system';
 export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 
