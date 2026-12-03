@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ROUTE_PATHS } from './routePaths';
+import ProtectedRoute from './ProtectedRoute';
 import AuthLayout from '../layouts/AuthLayout';
 import MainLayout from '../layouts/MainLayout';
 
@@ -25,14 +26,16 @@ const AppRoutes = () => {
         </Route>
 
         {/* Main app routes */}
-        <Route element={<MainLayout />}>
-          <Route path={ROUTE_PATHS.ROOT} element={<Navigate to={ROUTE_PATHS.CHAT} replace />} />
-          <Route path={ROUTE_PATHS.CHAT} element={<ChatPage />} />
-          <Route path={ROUTE_PATHS.CHAT_CONVERSATION} element={<ChatPage />} />
-          <Route path={ROUTE_PATHS.CONTACTS} element={<ContactsPage />} />
-          <Route path={ROUTE_PATHS.NOTIFICATIONS} element={<NotificationsPage />} />
-          <Route path={ROUTE_PATHS.PROFILE} element={<ProfilePage />} />
-          <Route path={ROUTE_PATHS.SETTINGS} element={<SettingsPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route element={<MainLayout />}>
+            <Route path={ROUTE_PATHS.ROOT} element={<Navigate to={ROUTE_PATHS.CHAT} replace />} />
+            <Route path={ROUTE_PATHS.CHAT} element={<ChatPage />} />
+            <Route path={ROUTE_PATHS.CHAT_CONVERSATION} element={<ChatPage />} />
+            <Route path={ROUTE_PATHS.CONTACTS} element={<ContactsPage />} />
+            <Route path={ROUTE_PATHS.NOTIFICATIONS} element={<NotificationsPage />} />
+            <Route path={ROUTE_PATHS.PROFILE} element={<ProfilePage />} />
+            <Route path={ROUTE_PATHS.SETTINGS} element={<SettingsPage />} />
+          </Route>
         </Route>
 
         {/* Fallback */}
