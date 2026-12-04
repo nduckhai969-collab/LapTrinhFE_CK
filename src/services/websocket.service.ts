@@ -4,6 +4,9 @@ import type { SocketEnvelope, SocketResponse } from '../types/socket.types';
 
 const SOCKET_URL = import.meta.env.VITE_WS_URL;
 const REQUEST_TIMEOUT_MS = 15000;
+const RECONNECT_DELAY = 3000;
+
+export class ServerError extends Error {}
 
 interface PendingRequest {
   resolve: (value: unknown) => void;
@@ -13,9 +16,24 @@ interface PendingRequest {
 
 let socket: WebSocket | null = null;
 let connectionPromise: Promise<void> | null = null;
+let reconnectTimer: number | null = null;
+let closedByUser = false;
 const pendingRequests = new Map<string, PendingRequest[]>();
 const messageListeners = new Set<(response: SocketResponse) => void>();
 const closeListeners = new Set<() => void>();
+const openListeners = new Set<() => void>();
+
+const reconnectLater = (): void => {
+  if (reconnectTimer !== null) {
+    return;
+  }
+  reconnectTimer = window.setTimeout(() => {
+    reconnectTimer = null;
+    void connectSocket().catch(() => {
+      reconnectLater();
+    });
+  }, RECONNECT_DELAY);
+};
 
 const removePendingRequest = (event: SocketEvent, request: PendingRequest): void => {
   const queue = pendingRequests.get(event);
@@ -39,10 +57,14 @@ export const connectSocket = async (): Promise<void> => {
     return connectionPromise;
   }
 
+  closedByUser = false;
   const nextSocket = new WebSocket(SOCKET_URL);
   socket = nextSocket;
   connectionPromise = new Promise<void>((resolve, reject) => {
-    nextSocket.onopen = () => resolve();
+    nextSocket.onopen = () => {
+      resolve();
+      openListeners.forEach((listener) => listener());
+    };
     nextSocket.onerror = () => reject(new Error('Không thể kết nối máy chủ chat.'));
     nextSocket.onclose = () => {
       const isActiveSocket = socket === nextSocket;
@@ -58,6 +80,9 @@ export const connectSocket = async (): Promise<void> => {
       pendingRequests.clear();
       if (isActiveSocket) {
         closeListeners.forEach((listener) => listener());
+        if (!closedByUser) {
+          reconnectLater();
+        }
       }
     };
     nextSocket.onmessage = (message) => {
@@ -82,7 +107,7 @@ export const connectSocket = async (): Promise<void> => {
       if (response.status === 'success') {
         request.resolve(response.data);
       } else {
-        request.reject(new Error(response.mes ?? `Yêu cầu ${response.event} thất bại.`));
+        request.reject(new ServerError(response.mes ?? `Yêu cầu ${response.event} thất bại.`));
       }
     };
   });
@@ -148,6 +173,11 @@ export const sendSocket = async <T>(
 export const isSocketOpen = (): boolean => socket?.readyState === WebSocket.OPEN;
 
 export const closeSocket = (): void => {
+  closedByUser = true;
+  if (reconnectTimer !== null) {
+    window.clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
   socket?.close();
   socket = null;
 };
@@ -165,5 +195,12 @@ export const onSocketClose = (listener: () => void): (() => void) => {
   closeListeners.add(listener);
   return () => {
     closeListeners.delete(listener);
+  };
+};
+
+export const onSocketOpen = (listener: () => void): (() => void) => {
+  openListeners.add(listener);
+  return () => {
+    openListeners.delete(listener);
   };
 };

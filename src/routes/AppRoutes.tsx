@@ -1,6 +1,12 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { ROUTE_PATHS } from './routePaths';
 import ProtectedRoute from './ProtectedRoute';
+import {
+  ensureAuthenticated,
+  getAuthSession,
+  onSessionExpired,
+} from '../services/authSevices';
 import AuthLayout from '../layouts/AuthLayout';
 import MainLayout from '../layouts/MainLayout';
 
@@ -14,9 +20,29 @@ import ProfilePage from '../pages/profile/ProfilePage';
 import NotificationsPage from '../pages/notifications/NotificationsPage';
 import SettingsPage from '../pages/settings/SettingsPage';
 
+const CheckLogin = () => {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (getAuthSession() !== null) {
+      void ensureAuthenticated().catch(() => undefined);
+    }
+  }, []);
+
+  useEffect(
+    () => onSessionExpired(() => {
+      navigate(ROUTE_PATHS.LOGIN, { replace: true });
+    }),
+    [navigate],
+  );
+
+  return null;
+};
+
 const AppRoutes = () => {
   return (
     <BrowserRouter>
+      <CheckLogin />
       <Routes>
         {/* Auth routes */}
         <Route element={<AuthLayout />}>
