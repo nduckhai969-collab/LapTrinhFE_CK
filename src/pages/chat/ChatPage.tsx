@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import type { Conversation, CreateConversationPayload, Message, User } from '../../types';
 import SearchInput from '../../components/common/SearchInput';
@@ -17,6 +18,8 @@ import { getConversationMessages, mapIncomingChatResponse, sendConversationMessa
 import './chat.css';
 
 const ChatPage = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const session = getAuthSession();
   const currentUserId = session?.username ?? mockCurrentUser.id;
   const senderNames: Record<string, string> = {
@@ -38,6 +41,16 @@ const ChatPage = () => {
   const selectedConversation = conversations.find(
     (conversation) => conversation.id === selectedConversationId,
   ) ?? null;
+
+  useEffect(() => {
+    const routeState = location.state as { notificationConversationId?: unknown } | null;
+    const conversationId = routeState?.notificationConversationId;
+    if (typeof conversationId !== 'string' || conversations.length === 0) return;
+    if (conversations.some((conversation) => conversation.id === conversationId)) {
+      setSelectedConversationId(conversationId);
+    }
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [conversations, location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
     let isCurrent = true;
