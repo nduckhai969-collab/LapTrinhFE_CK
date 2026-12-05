@@ -1099,3 +1099,49 @@ body,
     transform: rotate(360deg);
   }
 }
+
+/* Loading */
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #64748b;
+}
+
+.loading-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background-color: rgba(255, 255, 255, 0.85);
+}
+
+.loading-spinner {
+  border-radius: 50%;
+  border: 3px solid #e5e7eb;
+  border-top-color: blueviolet;
+  animation: app-spin 0.7s linear infinite;
+}
+
+.loading-small .loading-spinner {
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
+}
+
+.loading-medium .loading-spinner {
+  width: 32px;
+  height: 32px;
+}
+
+.loading-large .loading-spinner {
+  width: 44px;
+  height: 44px;
+  border-width: 4px;
+}
+
+.loading-text {
+  font-size: 14px;
+}
