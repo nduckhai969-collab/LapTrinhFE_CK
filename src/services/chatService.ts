@@ -3,8 +3,8 @@ import { SOCKET_EVENTS } from '../constants/socket.constants';
 import type { Conversation } from '../types/conversation.types';
 import type { ChatMessage, Message } from '../types/message.types';
 import type { SocketResponse } from '../types/socket.types';
-import { ensureAuthenticated } from './authSevices';
-import { sendSocket } from './websocket.service';
+import { ensureAuthenticated, getAuthSession } from './authSevices';
+import { sendSocket, sendSocketOneWay } from './websocket.service';
 
 interface RoomHistoryResponse {
   chatMEs?: ChatMessage[];
@@ -54,16 +54,25 @@ export async function getConversationMessages(conversation: Conversation, page =
 export async function sendConversationMessage(
   conversation: Conversation,
   content: string,
-): Promise<Message | null> {
+): Promise<Message> {
   await ensureAuthenticated();
   if (conversation.name === undefined) throw new Error('Cuộc trò chuyện chưa có tên hợp lệ.');
   const type = conversation.type === 'group' ? SEND_CHAT_TYPE_ROOM : SEND_CHAT_TYPE_PEOPLE;
-  const response = await sendSocket<ChatMessage | null>(SOCKET_EVENTS.SEND_CHAT, {
+  await sendSocketOneWay(SOCKET_EVENTS.SEND_CHAT, {
     type,
     to: conversation.name,
     mes: content,
   });
-  return isChatMessage(response) ? mapChatMessage(response, conversation) : null;
+  const session = getAuthSession();
+  return {
+    id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    conversationId: conversation.id,
+    senderId: session?.username ?? '',
+    content,
+    type: 'text',
+    status: 'sent',
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export function mapIncomingChatResponse(

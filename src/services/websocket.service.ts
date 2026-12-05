@@ -170,6 +170,26 @@ export const sendSocket = async <T>(
   return requestPromise;
 };
 
+/** Send an event whose server response is a broadcast/forward to other users, not an ACK to this client. */
+export const sendSocketOneWay = async (
+  event: SocketEvent,
+  data?: Record<string, unknown>,
+): Promise<void> => {
+  await connectSocket();
+  if (socket === null || socket.readyState !== WebSocket.OPEN) {
+    throw new Error('Kết nối tới máy chủ chat chưa sẵn sàng.');
+  }
+
+  const payload: SocketEnvelope = data === undefined
+    ? { action: ACTION, data: { event } }
+    : { action: ACTION, data: { event, data } };
+  try {
+    socket.send(JSON.stringify(payload));
+  } catch {
+    throw new Error('Không gửi được yêu cầu tới máy chủ chat.');
+  }
+};
+
 export const isSocketOpen = (): boolean => socket?.readyState === WebSocket.OPEN;
 
 export const closeSocket = (): void => {
