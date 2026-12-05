@@ -1,6 +1,12 @@
 import type { Message } from './message.types';
 import type { User } from './user.types';
 
+export interface ConversationItem {
+  name: string;
+  type: 0 | 1;
+  actionTime: string;
+}
+
 export type ConversationType = 'direct' | 'group';
 
 export interface Conversation {

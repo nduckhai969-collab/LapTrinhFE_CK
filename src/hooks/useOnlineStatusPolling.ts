@@ -5,6 +5,7 @@ import {
   ONLINE_STATUS_ERROR_MESSAGE,
 } from '../constants/presence.constants';
 import { onlineStatusService } from '../services/OnlineStatusService';
+import { ensureAuthenticated } from '../services/authSevices';
 import {
   setOnlineError,
   setOnlineLoading,
@@ -49,6 +50,12 @@ export function useOnlineStatusPolling(conversations: Conversation[]): void {
 
         let hasError = false;
         try {
+          try {
+            await ensureAuthenticated();
+          } catch {
+            return true;
+          }
+
           for (const username of contactUsernames) {
             try {
               const isOnline = await onlineStatusService.checkOnline(username);

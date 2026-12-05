@@ -3,7 +3,9 @@ import {
   closeSocket,
   isSocketOpen,
   onSocketClose,
+  onSocketOpen,
   sendSocket,
+  ServerError,
 } from './websocket.service';
 
 const SESSION_KEY = 'connectchat_session';
@@ -20,6 +22,21 @@ export interface ChatListEntry {
 }
 
 let isAuthenticated = false;
+
+const sessionExpiredHandlers = new Set<() => void>();
+
+export const onSessionExpired = (listener: () => void): (() => void) => {
+  sessionExpiredHandlers.add(listener);
+  return () => {
+    sessionExpiredHandlers.delete(listener);
+  };
+};
+
+const clearSession = (): void => {
+  localStorage.removeItem(SESSION_KEY);
+  isAuthenticated = false;
+  sessionExpiredHandlers.forEach((handler) => handler());
+};
 
 onSocketClose(() => {
   isAuthenticated = false;
@@ -73,28 +90,58 @@ export const loginUser = async (
   return { success: true, message: 'Đăng nhập thành công.' };
 };
 
+let reLoginPromise: Promise<void> | null = null;
+
 export const ensureAuthenticated = async (): Promise<void> => {
   if (isAuthenticated && isSocketOpen()) {
     return;
   }
-
-  const session = readSession();
-  if (session === null) {
-    throw new Error('Phiên đăng nhập không tồn tại. Vui lòng đăng nhập lại.');
+  if (reLoginPromise !== null) {
+    return reLoginPromise;
   }
 
-  const response = await sendSocket<{ RE_LOGIN_CODE?: string }>(SOCKET_EVENTS.RE_LOGIN, {
-    user: session.username,
-    code: session.reloginCode,
-  });
-  if (response.RE_LOGIN_CODE === undefined) {
-    localStorage.removeItem(SESSION_KEY);
-    throw new Error('Máy chủ không trả mã phiên mới. Vui lòng đăng nhập lại.');
-  }
+  reLoginPromise = (async () => {
+    const session = readSession();
+    if (session === null) {
+      clearSession();
+      throw new Error('Phiên đăng nhập không tồn tại. Vui lòng đăng nhập lại.');
+    }
 
-  saveSession({ username: session.username, reloginCode: response.RE_LOGIN_CODE });
-  isAuthenticated = true;
+    let response: { RE_LOGIN_CODE?: string };
+    try {
+      response = await sendSocket<{ RE_LOGIN_CODE?: string }>(SOCKET_EVENTS.RE_LOGIN, {
+        user: session.username,
+        code: session.reloginCode,
+      });
+    } catch (error) {
+      if (error instanceof ServerError) {
+        clearSession();
+      }
+      throw error instanceof Error
+        ? error
+        : new Error('Không thể kết nối máy chủ chat.');
+    }
+    if (response.RE_LOGIN_CODE === undefined) {
+      clearSession();
+      throw new Error('Máy chủ không trả mã phiên mới. Vui lòng đăng nhập lại.');
+    }
+
+    saveSession({ username: session.username, reloginCode: response.RE_LOGIN_CODE });
+    isAuthenticated = true;
+  })();
+
+  try {
+    await reLoginPromise;
+  } finally {
+    reLoginPromise = null;
+  }
 };
+
+onSocketOpen(() => {
+  if (readSession() !== null) {
+    void ensureAuthenticated().catch(() => undefined);
+  }
+});
 
 export const getUserList = async (): Promise<ChatListEntry[]> => {
   await ensureAuthenticated();

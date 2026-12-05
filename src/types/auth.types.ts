@@ -1,5 +1,24 @@
 import type { User } from './user.types';
 
+export interface RegisterPayload {
+  user: string;
+  pass: string;
+}
+
+export interface LoginPayload {
+  user: string;
+  pass: string;
+}
+
+export interface ReLoginPayload {
+  user: string;
+  code: string;
+}
+
+export interface LoginResult {
+  RE_LOGIN_CODE: string;
+}
+
 export interface LoginCredentials {
   email: string;
   password: string;
@@ -41,4 +60,3 @@ export interface AuthState {
   isLoading: boolean;
   error: string | null;
 }
-
