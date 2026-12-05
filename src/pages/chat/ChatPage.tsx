@@ -46,9 +46,14 @@ const ChatPage = () => {
     const routeState = location.state as { notificationConversationId?: unknown } | null;
     const conversationId = routeState?.notificationConversationId;
     if (typeof conversationId !== 'string' || conversations.length === 0) return;
-    if (conversations.some((conversation) => conversation.id === conversationId)) {
-      setSelectedConversationId(conversationId);
-    }
+
+    const applyRouteSelection = () => {
+      if (conversations.some((conversation) => conversation.id === conversationId)) {
+        setSelectedConversationId(conversationId);
+      }
+    };
+
+    applyRouteSelection();
     navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
   }, [conversations, location.pathname, location.search, location.state, navigate]);
 
@@ -105,24 +110,29 @@ const ChatPage = () => {
   useEffect(() => {
     if (selectedConversation === null) return;
     let isCurrent = true;
-    setIsLoadingMessages(true);
-    setMessageError('');
-    getConversationMessages(selectedConversation)
-      .then((loadedMessages) => {
+
+    const loadMessages = async () => {
+      setIsLoadingMessages(true);
+      setMessageError('');
+      try {
+        const loadedMessages = await getConversationMessages(selectedConversation);
         if (!isCurrent) return;
         setMessages((current) => [
           ...current.filter((message) => message.conversationId !== selectedConversation.id),
           ...loadedMessages,
         ]);
-      })
-      .catch((error: unknown) => {
+      } catch (error: unknown) {
         if (isCurrent) {
           setMessageError(error instanceof Error ? error.message : 'Không tải được lịch sử tin nhắn.');
         }
-      })
-      .finally(() => {
-        if (isCurrent) setIsLoadingMessages(false);
-      });
+      } finally {
+        if (isCurrent) {
+          setIsLoadingMessages(false);
+        }
+      }
+    };
+
+    void loadMessages();
     return () => { isCurrent = false; };
   }, [selectedConversation]);
 
