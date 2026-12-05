@@ -18,7 +18,7 @@ export interface NavigationProps {
 
 const Navigation = ({
   unreadMessagesCount = 2,
-  unreadNotificationsCount = 3,
+  unreadNotificationsCount = 0,
 }: NavigationProps) => {
   const mainNavItems = [
     {
