@@ -127,12 +127,22 @@ const ChatPage = () => {
   }, [selectedConversation]);
 
   useEffect(() => onSocketMessage((response) => {
+    if (response.event === 'SEND_CHAT' && response.status === 'error') {
+      setMessageError(response.mes ?? 'Máy chủ từ chối gửi tin nhắn.');
+      return;
+    }
     const incomingMessage = mapIncomingChatResponse(response, conversations);
     if (incomingMessage === null) return;
-    setMessages((current) => current.some((message) => message.id === incomingMessage.id)
-      ? current
-      : [...current, incomingMessage]);
-  }), [conversations]);
+    setMessages((current) => {
+      if (current.some((message) => message.id === incomingMessage.id)) return current;
+      const isOwnEcho = incomingMessage.senderId === currentUserId
+        && current.some((message) => message.id.startsWith('local-')
+          && message.senderId === incomingMessage.senderId
+          && message.conversationId === incomingMessage.conversationId
+          && message.content === incomingMessage.content);
+      return isOwnEcho ? current : [...current, incomingMessage];
+    });
+  }), [conversations, currentUserId]);
 
   let activeConversationId: string | undefined = undefined;
   if (selectedConversationId !== null) {
@@ -169,11 +179,9 @@ const ChatPage = () => {
     setMessageError('');
     try {
       const sentMessage = await sendConversationMessage(selectedConversation, content);
-      if (sentMessage !== null) {
-        setMessages((current) => current.some((message) => message.id === sentMessage.id)
-          ? current
-          : [...current, sentMessage]);
-      }
+      setMessages((current) => current.some((message) => message.id === sentMessage.id)
+        ? current
+        : [...current, sentMessage]);
     } catch (error: unknown) {
       setMessageError(error instanceof Error ? error.message : 'Không gửi được tin nhắn.');
     }
