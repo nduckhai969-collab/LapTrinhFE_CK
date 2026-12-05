@@ -12,6 +12,8 @@ import { mockUsers, mockCurrentUser } from '../../data/mockData';
 import { getAuthSession, getUserList } from '../../services/authSevices';
 import { ROOM_TYPE } from '../../constants/app.constants';
 import { useOnlineStatusPolling } from '../../hooks/useOnlineStatusPolling';
+import { onSocketMessage } from '../../services/websocket.service';
+import { getConversationMessages, mapIncomingChatResponse, sendConversationMessage } from '../../services/chatService';
 import './chat.css';
 
 const ChatPage = () => {
@@ -30,7 +32,12 @@ const ChatPage = () => {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isLoadingConversations, setIsLoadingConversations] = useState(true);
   const [conversationError, setConversationError] = useState('');
+  const [messageError, setMessageError] = useState('');
+  const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [searchValue, setSearchValue] = useState('');
+  const selectedConversation = conversations.find(
+    (conversation) => conversation.id === selectedConversationId,
+  ) ?? null;
 
   useEffect(() => {
     let isCurrent = true;
@@ -82,13 +89,37 @@ const ChatPage = () => {
 
   useOnlineStatusPolling(conversations);
 
-  let selectedConversation: Conversation | null = null;
-  for (let i = 0; i < conversations.length; i++) {
-    const currentConversation = conversations[i];
-    if (currentConversation.id === selectedConversationId) {
-      selectedConversation = currentConversation;
-    }
-  }
+  useEffect(() => {
+    if (selectedConversation === null) return;
+    let isCurrent = true;
+    setIsLoadingMessages(true);
+    setMessageError('');
+    getConversationMessages(selectedConversation)
+      .then((loadedMessages) => {
+        if (!isCurrent) return;
+        setMessages((current) => [
+          ...current.filter((message) => message.conversationId !== selectedConversation.id),
+          ...loadedMessages,
+        ]);
+      })
+      .catch((error: unknown) => {
+        if (isCurrent) {
+          setMessageError(error instanceof Error ? error.message : 'Không tải được lịch sử tin nhắn.');
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingMessages(false);
+      });
+    return () => { isCurrent = false; };
+  }, [selectedConversation]);
+
+  useEffect(() => onSocketMessage((response) => {
+    const incomingMessage = mapIncomingChatResponse(response, conversations);
+    if (incomingMessage === null) return;
+    setMessages((current) => current.some((message) => message.id === incomingMessage.id)
+      ? current
+      : [...current, incomingMessage]);
+  }), [conversations]);
 
   let activeConversationId: string | undefined = undefined;
   if (selectedConversationId !== null) {
@@ -118,20 +149,21 @@ const ChatPage = () => {
     );
   };
 
-  const handleSendMessage = (content: string) => {
-    if (selectedConversationId === null) {
+  const handleSendMessage = async (content: string) => {
+    if (selectedConversation === null) {
       return;
     }
-    const newMessage: Message = {
-      id: `message-${Date.now()}`,
-      conversationId: selectedConversationId,
-      senderId: currentUserId,
-      content,
-      type: 'text',
-      status: 'sent',
-      createdAt: new Date().toISOString(),
-    };
-    setMessages((prevMessages) => [...prevMessages, newMessage]);
+    setMessageError('');
+    try {
+      const sentMessage = await sendConversationMessage(selectedConversation, content);
+      if (sentMessage !== null) {
+        setMessages((current) => current.some((message) => message.id === sentMessage.id)
+          ? current
+          : [...current, sentMessage]);
+      }
+    } catch (error: unknown) {
+      setMessageError(error instanceof Error ? error.message : 'Không gửi được tin nhắn.');
+    }
   };
 
   const handleCreateRoom = (payload: CreateConversationPayload) => {
@@ -230,7 +262,9 @@ const ChatPage = () => {
               currentUserId={currentUserId}
               senderNames={senderNames}
             />
-            <MessageInput onSendMessage={handleSendMessage} />
+            {isLoadingMessages && <p className="message-empty">Đang tải tin nhắn...</p>}
+            {messageError && <p className="error-message">{messageError}</p>}
+            <MessageInput onSendMessage={(content) => { void handleSendMessage(content); }} />
           </>
         ) : (
           <div className="chat-placeholder">Chọn một cuộc hội thoại để bắt đầu</div>
