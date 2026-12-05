@@ -1,0 +1,10 @@
+# Chuẩn hóa line-ending: lưu LF trong repo và giữ LF trên mọi hệ điều hành
+* text=auto eol=lf
+
+# Các file nhị phân không xử lý text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg text eol=lf
