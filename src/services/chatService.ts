@@ -5,11 +5,17 @@ import type { ChatMessage, Message } from '../types/message.types';
 import type { SocketResponse } from '../types/socket.types';
 import { ensureAuthenticated, getAuthSession } from './authSevices';
 import { sendSocket, sendSocketOneWay } from './websocket.service';
+import { DateTimeHelper } from '../utils/datetime';
 
 interface RoomHistoryResponse {
   chatMEs?: ChatMessage[];
   chatMes?: ChatMessage[];
 }
+
+type ChatMessageSource = Omit<ChatMessage, 'id' | 'createAt'> & {
+  id?: number | string;
+  createAt?: string;
+};
 
 function isChatMessage(value: unknown): value is ChatMessage {
   if (typeof value !== 'object' || value === null) return false;
@@ -18,15 +24,24 @@ function isChatMessage(value: unknown): value is ChatMessage {
     && typeof item.mes === 'string' && typeof item.createAt === 'string';
 }
 
-export function mapChatMessage(message: ChatMessage, conversation: Conversation): Message {
+function isBroadcastChatMessage(value: unknown): value is ChatMessageSource {
+  if (typeof value !== 'object' || value === null) return false;
+  const item = value as Partial<ChatMessageSource>;
+  return typeof item.name === 'string' && typeof item.to === 'string'
+    && typeof item.mes === 'string'
+    && (item.type === ROOM_TYPE || item.type === PEOPLE_TYPE);
+}
+
+export function mapChatMessage(source: ChatMessageSource, conversation: Conversation): Message {
+  const createdAt = source.createAt ?? DateTimeHelper.now().toIsoString();
   return {
-    id: String(message.id ?? `${message.name}-${message.createAt}-${message.mes}`),
+    id: String(source.id ?? `${source.name}-${createdAt}-${source.mes}`),
     conversationId: conversation.id,
-    senderId: message.name,
-    content: message.mes,
+    senderId: source.name,
+    content: source.mes,
     type: 'text',
     status: 'sent',
-    createdAt: message.createAt,
+    createdAt,
   };
 }
 
@@ -35,7 +50,7 @@ export async function getConversationMessages(conversation: Conversation, page =
   if (conversation.name === undefined) return [];
 
   const isRoom = conversation.type === 'group';
-  const event = isRoom ? SOCKET_EVENTS.GET_ROOM_CHAT_MES : SOCKET_EVENTS.CHAT_PEOPLE_GET_MES;
+  const event = isRoom ? SOCKET_EVENTS.GET_ROOM_CHAT_MES : SOCKET_EVENTS.GET_PEOPLE_CHAT_MES;
   const data = await sendSocket<ChatMessage[] | RoomHistoryResponse>(event, {
     name: conversation.name,
     page,
@@ -71,22 +86,54 @@ export async function sendConversationMessage(
     content,
     type: 'text',
     status: 'sent',
-    createdAt: new Date().toISOString(),
+    createdAt: DateTimeHelper.now().toIsoString(),
   };
+}
+
+export interface IncomingChat {
+  message: Message;
+  conversation: Conversation;
+  isKnownConversation: boolean;
 }
 
 export function mapIncomingChatResponse(
   response: SocketResponse,
   conversations: Conversation[],
-): Message | null {
+): IncomingChat | null {
   if (response.event !== SOCKET_EVENTS.SEND_CHAT || response.status !== 'success'
-    || !isChatMessage(response.data)) return null;
+    || !isBroadcastChatMessage(response.data)) return null;
+
   const raw = response.data;
-  const apiType = raw.type;
-  const conversation = conversations.find((item) =>
-    (apiType === ROOM_TYPE && item.type === 'group' && item.name === raw.to)
-      || (apiType === PEOPLE_TYPE && item.type === 'direct'
+  const isRoom = raw.type === ROOM_TYPE;
+  const knownConversation = conversations.find((item) =>
+    (isRoom && item.type === 'group' && item.name === raw.to)
+      || (!isRoom && item.type === 'direct'
         && (item.name === raw.name || item.name === raw.to)),
   );
-  return conversation === undefined ? null : mapChatMessage(raw, conversation);
+
+  if (knownConversation !== undefined) {
+    return {
+      message: mapChatMessage(raw, knownConversation),
+      conversation: knownConversation,
+      isKnownConversation: true,
+    };
+  }
+
+  const currentUsername = getAuthSession()?.username ?? '';
+  const partnerName = isRoom ? raw.to : (raw.name === currentUsername ? raw.to : raw.name);
+  const newConversation: Conversation = {
+    id: `${raw.type}:${partnerName}`,
+    type: isRoom ? 'group' : 'direct',
+    name: partnerName,
+    participants: isRoom
+      ? []
+      : [{ id: partnerName, fullName: partnerName, email: '', status: 'offline' }],
+    unreadCount: 0,
+    updatedAt: raw.createAt ?? DateTimeHelper.now().toIsoString(),
+  };
+  return {
+    message: mapChatMessage(raw, newConversation),
+    conversation: newConversation,
+    isKnownConversation: false,
+  };
 }

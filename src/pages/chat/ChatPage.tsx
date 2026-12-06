@@ -12,9 +12,11 @@ import ChatDetailPanel from '../../components/chat/ChatDetailPanel';
 import { mockUsers, mockCurrentUser } from '../../data/mockData';
 import { getAuthSession, getUserList } from '../../services/authSevices';
 import { ROOM_TYPE } from '../../constants/app.constants';
+import { ROUTE_PATHS } from '../../routes/routePaths';
 import { useOnlineStatusPolling } from '../../hooks/useOnlineStatusPolling';
 import { onSocketMessage } from '../../services/websocket.service';
 import { getConversationMessages, mapIncomingChatResponse, sendConversationMessage } from '../../services/chatService';
+import { DateTimeHelper } from '../../utils/datetime';
 import './chat.css';
 
 const ChatPage = () => {
@@ -28,8 +30,8 @@ const ChatPage = () => {
   mockUsers.forEach((user) => {
     senderNames[user.id] = user.fullName;
   });
-  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isCreateRoomOpen, setIsCreateRoomOpen] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -38,24 +40,46 @@ const ChatPage = () => {
   const [messageError, setMessageError] = useState('');
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [searchValue, setSearchValue] = useState('');
+
   const selectedConversation = conversations.find(
     (conversation) => conversation.id === selectedConversationId,
   ) ?? null;
 
   useEffect(() => {
-    const routeState = location.state as { notificationConversationId?: unknown } | null;
-    const conversationId = routeState?.notificationConversationId;
-    if (typeof conversationId !== 'string' || conversations.length === 0) return;
+    const routerState = location.state as {
+      notificationConversationId?: unknown;
+      openContact?: unknown;
+    } | null;
+    if (routerState === null) return;
 
-    const applyRouteSelection = () => {
-      if (conversations.some((conversation) => conversation.id === conversationId)) {
-        setSelectedConversationId(conversationId);
+    const notificationId = routerState.notificationConversationId;
+    const contactName = routerState.openContact;
+    if (typeof notificationId !== 'string' && typeof contactName !== 'string') return;
+    if (conversations.length === 0) return;
+
+    const selectConversationFromRouterState = () => {
+      if (typeof notificationId === 'string') {
+        const matchingConversation = conversations.find(
+          (conversation) => conversation.id === notificationId,
+        );
+        if (matchingConversation !== undefined) {
+          setSelectedConversationId(matchingConversation.id);
+        }
+        return;
+      }
+      if (typeof contactName === 'string') {
+        const existingConversation = conversations.find(
+          (conversation) => conversation.type === 'direct' && conversation.name === contactName,
+        );
+        if (existingConversation !== undefined) {
+          setSelectedConversationId(existingConversation.id);
+        }
       }
     };
 
-    applyRouteSelection();
-    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-  }, [conversations, location.pathname, location.search, location.state, navigate]);
+    selectConversationFromRouterState();
+    navigate(ROUTE_PATHS.CHAT, { replace: true, state: null });
+  }, [conversations, location.state, navigate]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -85,6 +109,7 @@ const ChatPage = () => {
           };
         });
 
+        serverConversations.sort((a, b) => DateTimeHelper.compareDescending(a.updatedAt, b.updatedAt));
         setConversations(serverConversations);
       })
       .catch((error: unknown) => {
@@ -109,6 +134,7 @@ const ChatPage = () => {
 
   useEffect(() => {
     if (selectedConversation === null) return;
+
     let isCurrent = true;
 
     const loadMessages = async () => {
@@ -141,27 +167,28 @@ const ChatPage = () => {
       setMessageError(response.mes ?? 'Máy chủ từ chối gửi tin nhắn.');
       return;
     }
-    const incomingMessage = mapIncomingChatResponse(response, conversations);
-    if (incomingMessage === null) return;
+    const incoming = mapIncomingChatResponse(response, conversations);
+    if (incoming === null) return;
+    const { message: incomingMessage, conversation: incomingConversation } = incoming;
+    if (!incoming.isKnownConversation) {
+      setConversations((current) => current.some((item) => item.id === incomingConversation.id)
+        ? current
+        : [incomingConversation, ...current]);
+    }
     setMessages((current) => {
-      if (current.some((message) => message.id === incomingMessage.id)) return current;
+      if (current.some((item) => item.id === incomingMessage.id)) return current;
       const isOwnEcho = incomingMessage.senderId === currentUserId
-        && current.some((message) => message.id.startsWith('local-')
-          && message.senderId === incomingMessage.senderId
-          && message.conversationId === incomingMessage.conversationId
-          && message.content === incomingMessage.content);
+        && current.some((item) => item.id.startsWith('local-')
+          && item.senderId === incomingMessage.senderId
+          && item.conversationId === incomingMessage.conversationId
+          && item.content === incomingMessage.content);
       return isOwnEcho ? current : [...current, incomingMessage];
     });
   }), [conversations, currentUserId]);
 
-  let activeConversationId: string | undefined = undefined;
-  if (selectedConversationId !== null) {
-    activeConversationId = selectedConversationId;
-  }
-
-  const conversationMessages = messages.filter(
-    (message) => message.conversationId === selectedConversationId,
-  );
+  const conversationMessages = messages
+    .filter((message) => message.conversationId === selectedConversationId)
+    .sort((a, b) => DateTimeHelper.compareAscending(a.createdAt, b.createdAt));
 
   const keyword = searchValue.trim().toLowerCase();
   const filteredConversations = keyword === ''
@@ -220,8 +247,8 @@ const ChatPage = () => {
       name: roomName,
       participants,
       unreadCount: 0,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
+      createdAt: DateTimeHelper.now().toIsoString(),
+      updatedAt: DateTimeHelper.now().toIsoString(),
     };
 
     setConversations((prevConversations) => [newConversation, ...prevConversations]);
@@ -232,7 +259,7 @@ const ChatPage = () => {
     setConversations((prevConversations) =>
       prevConversations.map((conversation) => {
         if (conversation.id === id) {
-          return { ...conversation, name, updatedAt: new Date().toISOString() };
+          return { ...conversation, name, updatedAt: DateTimeHelper.now().toIsoString() };
         }
         return conversation;
       }),
@@ -274,7 +301,7 @@ const ChatPage = () => {
         ) : (
           <ConversationList
             conversations={filteredConversations}
-            activeId={activeConversationId}
+            activeId={selectedConversationId ?? undefined}
             emptyMessage={keyword === '' ? undefined : 'Không tìm thấy cuộc trò chuyện phù hợp.'}
             onSelectConversation={handleSelectConversation}
           />
