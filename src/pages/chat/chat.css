@@ -488,28 +488,6 @@
   border-color: blueviolet;
 }
 
-.room-type-group {
-  display: flex;
-  gap: 10px;
-}
-
-.room-type-item {
-  flex: 1;
-  height: 40px;
-  border: 1px solid lightgray;
-  border-radius: 10px;
-  background-color: white;
-  font-size: 14px;
-  color: black;
-  cursor: pointer;
-}
-
-.room-type-item.active {
-  border-color: blueviolet;
-  background-color: blueviolet;
-  color: white;
-}
-
 .member-list {
   max-height: 220px;
   overflow-y: auto;

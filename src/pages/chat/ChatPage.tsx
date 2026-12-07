@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
-import type { Conversation, CreateConversationPayload, Message, User } from '../../types';
+import type { ChatListEntryRaw, Conversation, Message, User } from '../../types';
 import SearchInput from '../../components/common/SearchInput';
 import ConversationList from '../../components/chat/ConversationList';
 import ChatHeader from '../../components/chat/ChatHeader';
@@ -10,14 +10,39 @@ import MessageInput from '../../components/chat/MessageInput';
 import CreateRoomModal from '../../components/chat/CreateRoomModal';
 import ChatDetailPanel from '../../components/chat/ChatDetailPanel';
 import { mockUsers, mockCurrentUser } from '../../data/mockData';
-import { getAuthSession, getUserList } from '../../services/authSevices';
+import { getAuthSession, getUserList } from '../../services/authService';
+import { createRoom } from '../../services/roomService';
 import { ROOM_TYPE } from '../../constants/app.constants';
 import { ROUTE_PATHS } from '../../routes/routePaths';
 import { useOnlineStatusPolling } from '../../hooks/useOnlineStatusPolling';
-import { onSocketMessage } from '../../services/websocket.service';
+import { onSocketMessage } from '../../services/websocketService';
 import { getConversationMessages, mapIncomingChatResponse, sendConversationMessage } from '../../services/chatService';
 import { DateTimeHelper } from '../../utils/datetime';
 import './chat.css';
+
+const mapChatListToConversations = (entries: ChatListEntryRaw[]): Conversation[] => {
+  const serverConversations: Conversation[] = entries.map((entry) => {
+    const isGroup = entry.type === ROOM_TYPE;
+    const participant: User = {
+      id: entry.name,
+      fullName: entry.name,
+      email: '',
+      status: 'offline',
+    };
+
+    return {
+      id: `${entry.type}:${entry.name}`,
+      type: isGroup ? 'group' : 'direct',
+      name: entry.name,
+      participants: isGroup ? [] : [participant],
+      unreadCount: 0,
+      updatedAt: entry.actionTime,
+    };
+  });
+
+  serverConversations.sort((a, b) => DateTimeHelper.compareDescending(a.updatedAt, b.updatedAt));
+  return serverConversations;
+};
 
 const ChatPage = () => {
   const location = useLocation();
@@ -90,27 +115,7 @@ const ChatPage = () => {
           return;
         }
 
-        const serverConversations: Conversation[] = entries.map((entry) => {
-          const isGroup = entry.type === ROOM_TYPE;
-          const participant: User = {
-            id: entry.name,
-            fullName: entry.name,
-            email: '',
-            status: 'offline',
-          };
-
-          return {
-            id: `${entry.type}:${entry.name}`,
-            type: isGroup ? 'group' : 'direct',
-            name: entry.name,
-            participants: isGroup ? [] : [participant],
-            unreadCount: 0,
-            updatedAt: entry.actionTime,
-          };
-        });
-
-        serverConversations.sort((a, b) => DateTimeHelper.compareDescending(a.updatedAt, b.updatedAt));
-        setConversations(serverConversations);
+        setConversations(mapChatListToConversations(entries));
       })
       .catch((error: unknown) => {
         if (isCurrent) {
@@ -132,8 +137,17 @@ const ChatPage = () => {
 
   useOnlineStatusPolling(conversations);
 
+  const conversationsRef = useRef(conversations);
   useEffect(() => {
-    if (selectedConversation === null) return;
+    conversationsRef.current = conversations;
+  }, [conversations]);
+
+  useEffect(() => {
+    if (selectedConversationId === null) return;
+    const conversation = conversationsRef.current.find(
+      (item) => item.id === selectedConversationId,
+    );
+    if (conversation === undefined) return;
 
     let isCurrent = true;
 
@@ -141,10 +155,10 @@ const ChatPage = () => {
       setIsLoadingMessages(true);
       setMessageError('');
       try {
-        const loadedMessages = await getConversationMessages(selectedConversation);
+        const loadedMessages = await getConversationMessages(conversation);
         if (!isCurrent) return;
         setMessages((current) => [
-          ...current.filter((message) => message.conversationId !== selectedConversation.id),
+          ...current.filter((message) => message.conversationId !== conversation.id),
           ...loadedMessages,
         ]);
       } catch (error: unknown) {
@@ -160,7 +174,7 @@ const ChatPage = () => {
 
     void loadMessages();
     return () => { isCurrent = false; };
-  }, [selectedConversation]);
+  }, [selectedConversationId]);
 
   useEffect(() => onSocketMessage((response) => {
     if (response.event === 'SEND_CHAT' && response.status === 'error') {
@@ -199,14 +213,15 @@ const ChatPage = () => {
 
   const handleSelectConversation = (id: string) => {
     setSelectedConversationId(id);
-    setConversations((prevConversations) =>
-      prevConversations.map((conversation) => {
-        if (conversation.id === id && conversation.unreadCount > 0) {
-          return { ...conversation, unreadCount: 0 };
-        }
-        return conversation;
-      }),
-    );
+    setConversations((prevConversations) => {
+      const hasUnread = prevConversations.some(
+        (conversation) => conversation.id === id && conversation.unreadCount > 0,
+      );
+      if (!hasUnread) return prevConversations;
+      return prevConversations.map((conversation) =>
+        conversation.id === id ? { ...conversation, unreadCount: 0 } : conversation,
+      );
+    });
   };
 
   const handleSendMessage = async (content: string) => {
@@ -224,35 +239,23 @@ const ChatPage = () => {
     }
   };
 
-  const handleCreateRoom = (payload: CreateConversationPayload) => {
-    const participants: User[] = [];
-    payload.participantIds.forEach((id) => {
-      const user = mockUsers.find((item) => item.id === id);
-      if (user !== undefined) {
-        participants.push(user);
+  const handleCreateRoom = async (roomName: string) => {
+    setConversationError('');
+    try {
+      await createRoom(roomName);
+
+      const refreshedConversations = mapChatListToConversations(await getUserList());
+      setConversations(refreshedConversations);
+
+      const createdConversation = refreshedConversations.find(
+        (conversation) => conversation.type === 'group' && conversation.name === roomName,
+      );
+      if (createdConversation !== undefined) {
+        setSelectedConversationId(createdConversation.id);
       }
-    });
-
-    let roomName = payload.name;
-    if (payload.type === 'direct' && participants.length > 0) {
-      roomName = participants[0].fullName;
+    } catch (error: unknown) {
+      setConversationError(error instanceof Error ? error.message : 'Không tạo được phòng.');
     }
-    if (roomName === undefined || roomName === '') {
-      roomName = 'Phòng mới';
-    }
-
-    const newConversation: Conversation = {
-      id: `conversation-${Date.now()}`,
-      type: payload.type,
-      name: roomName,
-      participants,
-      unreadCount: 0,
-      createdAt: DateTimeHelper.now().toIsoString(),
-      updatedAt: DateTimeHelper.now().toIsoString(),
-    };
-
-    setConversations((prevConversations) => [newConversation, ...prevConversations]);
-    setSelectedConversationId(newConversation.id);
   };
 
   const handleRenameConversation = (id: string, name: string) => {
@@ -319,8 +322,8 @@ const ChatPage = () => {
               messages={conversationMessages}
               currentUserId={currentUserId}
               senderNames={senderNames}
+              isLoading={isLoadingMessages}
             />
-            {isLoadingMessages && <p className="message-empty">Đang tải tin nhắn...</p>}
             {messageError && <p className="error-message">{messageError}</p>}
             <MessageInput onSendMessage={(content) => { void handleSendMessage(content); }} />
           </>
@@ -331,9 +334,8 @@ const ChatPage = () => {
 
       <CreateRoomModal
         isOpen={isCreateRoomOpen}
-        users={mockUsers}
         onClose={() => setIsCreateRoomOpen(false)}
-        onCreate={handleCreateRoom}
+        onCreate={(roomName) => { void handleCreateRoom(roomName); }}
       />
 
       <ChatDetailPanel

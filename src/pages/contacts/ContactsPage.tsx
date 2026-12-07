@@ -6,7 +6,7 @@ import ContactList from '../../components/contacts/ContactList';
 import SearchInput from '../../components/common/SearchInput';
 import type { Contact } from '../../types/contact.types';
 import { checkUserExists, checkUserOnline } from '../../services/contactService';
-import { getAuthSession } from '../../services/authSevices';
+import { getAuthSession } from '../../services/authService';
 import { ROUTE_PATHS } from '../../routes/routePaths';
 import { DateTimeHelper } from '../../utils/datetime';
 

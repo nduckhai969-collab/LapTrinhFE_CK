@@ -6,9 +6,10 @@ export interface MessageListProps {
   messages?: Message[];
   currentUserId?: string;
   senderNames?: Record<string, string>;
+  isLoading?: boolean;
 }
 
-const MessageList = ({ messages, currentUserId, senderNames }: MessageListProps) => {
+const MessageList = ({ messages, currentUserId, senderNames, isLoading }: MessageListProps) => {
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const messageCount = messages === undefined ? 0 : messages.length;
 
@@ -19,7 +20,11 @@ const MessageList = ({ messages, currentUserId, senderNames }: MessageListProps)
   }, [messageCount]);
 
   if (messages === undefined || messages.length === 0) {
-    return <div className="message-empty">Chưa có tin nhắn nào</div>;
+    return (
+      <div className="message-empty">
+        {isLoading === true ? 'Đang tải tin nhắn...' : 'Chưa có tin nhắn nào'}
+      </div>
+    );
   }
 
   return (

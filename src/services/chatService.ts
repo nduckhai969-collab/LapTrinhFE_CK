@@ -3,13 +3,13 @@ import { SOCKET_EVENTS } from '../constants/socket.constants';
 import type { Conversation } from '../types/conversation.types';
 import type { ChatMessage, Message } from '../types/message.types';
 import type { SocketResponse } from '../types/socket.types';
-import { ensureAuthenticated, getAuthSession } from './authSevices';
-import { sendSocket, sendSocketOneWay } from './websocket.service';
+import { ensureAuthenticated, getAuthSession } from './authService';
+import { sendSocket, sendSocketOneWay } from './websocketService';
 import { DateTimeHelper } from '../utils/datetime';
 
 interface RoomHistoryResponse {
-  chatMEs?: ChatMessage[];
-  chatMes?: ChatMessage[];
+  chatData?: ChatMessage[];
+  chatMess?: ChatMessage[];
 }
 
 type ChatMessageSource = Omit<ChatMessage, 'id' | 'createAt'> & {
@@ -61,7 +61,7 @@ export async function getConversationMessages(conversation: Conversation, page =
     rawMessages = data.filter(isChatMessage);
   } else if (typeof data === 'object' && data !== null) {
     const roomData = data as RoomHistoryResponse;
-    rawMessages = (roomData.chatMEs ?? roomData.chatMes ?? []).filter(isChatMessage);
+    rawMessages = (roomData.chatData ?? roomData.chatMess ?? []).filter(isChatMessage);
   }
   return rawMessages.map((message) => mapChatMessage(message, conversation));
 }
