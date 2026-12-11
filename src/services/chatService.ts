@@ -1,93 +1,34 @@
-import { PEOPLE_TYPE, ROOM_TYPE, SEND_CHAT_TYPE_PEOPLE, SEND_CHAT_TYPE_ROOM } from '../constants/app.constants';
+import { ROOM_TYPE, SEND_CHAT_TYPE_PEOPLE, SEND_CHAT_TYPE_ROOM } from '../constants/app.constants';
 import { SOCKET_EVENTS } from '../constants/socket.constants';
+import {
+  createConversationFromBroadcast,
+  isRoomMemberPayload,
+  mapRoomMemberPayloadToUser,
+} from '../mappers/conversationMapper';
+import {
+  createPendingMessage,
+  isBroadcastMessagePayload,
+  isChatMessagePayload,
+  mapPayloadToMessage,
+} from '../mappers/messageMapper';
 import type { Conversation } from '../types/conversation.types';
 import type { ChatMessage, Message } from '../types/message.types';
+import type { RoomMember } from '../types/room.types';
 import type { SocketResponse } from '../types/socket.types';
+import type { User } from '../types/user.types';
 import { ensureAuthenticated, getAuthSession } from './authService';
 import { sendSocket, sendSocketOneWay } from './websocketService';
-import { DateTimeHelper } from '../utils/datetime';
 
 interface RoomHistoryResponse {
+  user?: RoomMember[];
+  userList?: RoomMember[];
   chatData?: ChatMessage[];
   chatMess?: ChatMessage[];
 }
 
-type ChatMessageSource = Omit<ChatMessage, 'id' | 'createAt'> & {
-  id?: number | string;
-  createAt?: string;
-};
-
-function isChatMessage(value: unknown): value is ChatMessage {
-  if (typeof value !== 'object' || value === null) return false;
-  const item = value as Partial<ChatMessage>;
-  return typeof item.name === 'string' && typeof item.to === 'string'
-    && typeof item.mes === 'string' && typeof item.createAt === 'string';
-}
-
-function isBroadcastChatMessage(value: unknown): value is ChatMessageSource {
-  if (typeof value !== 'object' || value === null) return false;
-  const item = value as Partial<ChatMessageSource>;
-  return typeof item.name === 'string' && typeof item.to === 'string'
-    && typeof item.mes === 'string'
-    && (item.type === ROOM_TYPE || item.type === PEOPLE_TYPE);
-}
-
-export function mapChatMessage(source: ChatMessageSource, conversation: Conversation): Message {
-  const createdAt = source.createAt ?? DateTimeHelper.now().toIsoString();
-  return {
-    id: String(source.id ?? `${source.name}-${createdAt}-${source.mes}`),
-    conversationId: conversation.id,
-    senderId: source.name,
-    content: source.mes,
-    type: 'text',
-    status: 'sent',
-    createdAt,
-  };
-}
-
-export async function getConversationMessages(conversation: Conversation, page = 1): Promise<Message[]> {
-  await ensureAuthenticated();
-  if (conversation.name === undefined) return [];
-
-  const isRoom = conversation.type === 'group';
-  const event = isRoom ? SOCKET_EVENTS.GET_ROOM_CHAT_MES : SOCKET_EVENTS.GET_PEOPLE_CHAT_MES;
-  const data = await sendSocket<ChatMessage[] | RoomHistoryResponse>(event, {
-    name: conversation.name,
-    page,
-  });
-
-  let rawMessages: ChatMessage[] = [];
-  if (Array.isArray(data)) {
-    rawMessages = data.filter(isChatMessage);
-  } else if (typeof data === 'object' && data !== null) {
-    const roomData = data as RoomHistoryResponse;
-    rawMessages = (roomData.chatData ?? roomData.chatMess ?? []).filter(isChatMessage);
-  }
-  return rawMessages.map((message) => mapChatMessage(message, conversation));
-}
-
-export async function sendConversationMessage(
-  conversation: Conversation,
-  content: string,
-): Promise<Message> {
-  await ensureAuthenticated();
-  if (conversation.name === undefined) throw new Error('Cuộc trò chuyện chưa có tên hợp lệ.');
-  const type = conversation.type === 'group' ? SEND_CHAT_TYPE_ROOM : SEND_CHAT_TYPE_PEOPLE;
-  await sendSocketOneWay(SOCKET_EVENTS.SEND_CHAT, {
-    type,
-    to: conversation.name,
-    mes: content,
-  });
-  const session = getAuthSession();
-  return {
-    id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    conversationId: conversation.id,
-    senderId: session?.username ?? '',
-    content,
-    type: 'text',
-    status: 'sent',
-    createdAt: DateTimeHelper.now().toIsoString(),
-  };
+export interface ConversationMessages {
+  messages: Message[];
+  members: User[];
 }
 
 export interface IncomingChat {
@@ -96,44 +37,100 @@ export interface IncomingChat {
   isKnownConversation: boolean;
 }
 
-export function mapIncomingChatResponse(
-  response: SocketResponse,
-  conversations: Conversation[],
-): IncomingChat | null {
-  if (response.event !== SOCKET_EVENTS.SEND_CHAT || response.status !== 'success'
-    || !isBroadcastChatMessage(response.data)) return null;
+class ChatService {
+  public async loadMessages(
+    conversation: Conversation,
+    page: number = 1,
+  ): Promise<ConversationMessages> {
+    await ensureAuthenticated();
+    if (conversation.name === undefined) {
+      return { messages: [], members: [] };
+    }
 
-  const raw = response.data;
-  const isRoom = raw.type === ROOM_TYPE;
-  const knownConversation = conversations.find((item) =>
-    (isRoom && item.type === 'group' && item.name === raw.to)
-      || (!isRoom && item.type === 'direct'
-        && (item.name === raw.name || item.name === raw.to)),
-  );
+    const isRoom = conversation.type === 'group';
+    const event = isRoom ? SOCKET_EVENTS.GET_ROOM_CHAT_MES : SOCKET_EVENTS.GET_PEOPLE_CHAT_MES;
+    const responseData = await sendSocket<ChatMessage[] | RoomHistoryResponse>(event, {
+      name: conversation.name,
+      page,
+    });
 
-  if (knownConversation !== undefined) {
     return {
-      message: mapChatMessage(raw, knownConversation),
-      conversation: knownConversation,
-      isKnownConversation: true,
+      messages: this.extractMessages(responseData)
+        .map((rawMessage) => mapPayloadToMessage(rawMessage, conversation.id)),
+      members: this.extractMembers(responseData),
     };
   }
 
-  const currentUsername = getAuthSession()?.username ?? '';
-  const partnerName = isRoom ? raw.to : (raw.name === currentUsername ? raw.to : raw.name);
-  const newConversation: Conversation = {
-    id: `${raw.type}:${partnerName}`,
-    type: isRoom ? 'group' : 'direct',
-    name: partnerName,
-    participants: isRoom
-      ? []
-      : [{ id: partnerName, fullName: partnerName, email: '', status: 'offline' }],
-    unreadCount: 0,
-    updatedAt: raw.createAt ?? DateTimeHelper.now().toIsoString(),
-  };
-  return {
-    message: mapChatMessage(raw, newConversation),
-    conversation: newConversation,
-    isKnownConversation: false,
-  };
+  public async sendMessage(conversation: Conversation, content: string): Promise<Message> {
+    await ensureAuthenticated();
+    if (conversation.name === undefined) {
+      throw new Error('Cuộc trò chuyện chưa có tên hợp lệ.');
+    }
+
+    const chatType = conversation.type === 'group' ? SEND_CHAT_TYPE_ROOM : SEND_CHAT_TYPE_PEOPLE;
+    await sendSocketOneWay(SOCKET_EVENTS.SEND_CHAT, {
+      type: chatType,
+      to: conversation.name,
+      mes: content,
+    });
+
+    const senderUsername = getAuthSession()?.username ?? '';
+    return createPendingMessage(conversation.id, senderUsername, content);
+  }
+
+  public resolveIncomingChat(
+    response: SocketResponse,
+    conversations: Conversation[],
+  ): IncomingChat | null {
+    if (response.event !== SOCKET_EVENTS.SEND_CHAT
+      || response.status !== 'success'
+      || !isBroadcastMessagePayload(response.data)) {
+      return null;
+    }
+
+    const payload = response.data;
+    const isRoom = payload.type === ROOM_TYPE;
+    const knownConversation = conversations.find((conversation) => (isRoom
+      ? conversation.type === 'group' && conversation.name === payload.to
+      : conversation.type === 'direct'
+        && (conversation.name === payload.name || conversation.name === payload.to)));
+
+    if (knownConversation !== undefined) {
+      return {
+        message: mapPayloadToMessage(payload, knownConversation.id),
+        conversation: knownConversation,
+        isKnownConversation: true,
+      };
+    }
+
+    const currentUsername = getAuthSession()?.username ?? '';
+    const newConversation = createConversationFromBroadcast(payload, currentUsername);
+    return {
+      message: mapPayloadToMessage(payload, newConversation.id),
+      conversation: newConversation,
+      isKnownConversation: false,
+    };
+  }
+
+  private extractMessages(responseData: ChatMessage[] | RoomHistoryResponse): ChatMessage[] {
+    if (Array.isArray(responseData)) {
+      return responseData.filter(isChatMessagePayload);
+    }
+
+    const roomHistory = responseData as RoomHistoryResponse;
+    return (roomHistory.chatData ?? roomHistory.chatMess ?? []).filter(isChatMessagePayload);
+  }
+
+  private extractMembers(responseData: ChatMessage[] | RoomHistoryResponse): User[] {
+    if (Array.isArray(responseData)) {
+      return [];
+    }
+
+    const roomHistory = responseData as RoomHistoryResponse;
+    return (roomHistory.userList ?? roomHistory.user ?? [])
+      .filter(isRoomMemberPayload)
+      .map(mapRoomMemberPayloadToUser);
+  }
 }
+
+export const chatService = new ChatService();

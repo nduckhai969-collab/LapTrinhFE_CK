@@ -242,8 +242,8 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   border: none;
   border-radius: 50%;
   background-color: whitesmoke;
@@ -272,6 +272,27 @@
   flex-direction: column;
   gap: 10px;
   padding: 10px;
+}
+
+.message-load-more {
+  align-self: center;
+  flex-shrink: 0;
+  padding: 6px 16px;
+  border: none;
+  border-radius: 999px;
+  background-color: whitesmoke;
+  color: black;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.message-load-more:hover {
+  background-color: #e9e9ec;
+}
+
+.message-load-more:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .message-empty {
@@ -353,7 +374,6 @@
   color: lightslategray;
 }
 
-/* Thời gian nằm dưới tin nhắn, bắt đầu cùng cột với bong bóng (bỏ qua bề rộng logo). */
 .message-row:not(.message-row-own) .message-time {
   margin-left: 40px;
 }
@@ -575,26 +595,31 @@
   color: #dc2626;
 }
 
-.detail-delete-confirm {
-  display: flex;
-  flex: 1;
+.modal-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.confirm-card {
+  max-width: 320px;
+  padding: 24px;
+  gap: 18px;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
+  text-align: center;
 }
 
-.detail-delete-confirm-text {
-  font-size: 14px;
-  color: #dc2626;
+.confirm-text {
+  margin: 0;
+  font-size: 15px;
+  color: black;
 }
 
-.detail-delete-confirm-actions {
+.confirm-actions {
   display: flex;
   gap: 10px;
 }
 
-.detail-delete-confirm-actions .modal-button-danger {
+.confirm-actions .modal-button-danger {
   margin-right: 0;
 }
 
@@ -604,17 +629,6 @@
   gap: 10px;
   padding-bottom: 15px;
   border-bottom: 1px solid lightgray;
-}
-
-.detail-name-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.detail-name-row .form-input {
-  flex: 1;
-  min-width: 0;
 }
 
 .conversation-avatar-wrapper {

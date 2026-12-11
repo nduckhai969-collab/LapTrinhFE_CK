@@ -56,7 +56,7 @@ const ChatHeader = ({ conversation, onOpenDetail }: ChatHeaderProps) => {
         onClick={handleOpenDetail}
         title="Quản lý đoạn chat"
       >
-        <Settings size={20} />
+        <Settings size={26} />
       </button>
     </header>
   );
