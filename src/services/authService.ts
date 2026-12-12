@@ -6,19 +6,14 @@ import {
   onSocketOpen,
   sendSocket,
   ServerError,
-} from './websocket.service';
+} from './websocketService';
+import type { ChatListEntryRaw } from '../types/conversation.types';
 
 const SESSION_KEY = 'connectchat_session';
 
 export interface AuthSession {
   username: string;
   reloginCode: string;
-}
-
-export interface ChatListEntry {
-  name: string;
-  type: 0 | 1;
-  actionTime: string;
 }
 
 let isAuthenticated = false;
@@ -143,9 +138,9 @@ onSocketOpen(() => {
   }
 });
 
-export const getUserList = async (): Promise<ChatListEntry[]> => {
+export const getUserList = async (): Promise<ChatListEntryRaw[]> => {
   await ensureAuthenticated();
-  const entries = await sendSocket<ChatListEntry[]>(SOCKET_EVENTS.GET_USER_LIST, {});
+  const entries = await sendSocket<ChatListEntryRaw[]>(SOCKET_EVENTS.GET_USER_LIST, {});
   return Array.isArray(entries) ? entries : [];
 };
 

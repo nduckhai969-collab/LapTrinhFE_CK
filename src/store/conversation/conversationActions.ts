@@ -1,4 +1,4 @@
-import type { ConversationItem } from '../../types/conversation.types';
+import type { ChatListEntryRaw } from '../../types/conversation.types';
 import {
   RESET_CONVERSATION,
   SET_ACTIVE_CONVERSATION,
@@ -10,7 +10,7 @@ import {
 
 export interface SetConversationsAction {
   type: typeof SET_CONVERSATIONS;
-  payload: ConversationItem[];
+  payload: ChatListEntryRaw[];
 }
 
 export interface SetActiveConversationAction {
@@ -46,7 +46,7 @@ export type ConversationAction =
   | ResetConversationAction;
 
 export function setConversations(
-  conversations: ConversationItem[],
+  conversations: ChatListEntryRaw[],
 ): SetConversationsAction {
   return {
     type: SET_CONVERSATIONS,

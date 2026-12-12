@@ -9,8 +9,8 @@ export interface ConversationItemProps {
 }
 
 const ConversationItem = ({ conversation, isActive, onSelect }: ConversationItemProps) => {
-  const isUserOnline = useUserOnlineStatus(conversation.name);
-  const itemClassName = isActive ? 'conversation-item active' : 'conversation-item';
+  const isContactOnline = useUserOnlineStatus(conversation.name);
+  const conversationItemClassName = isActive ? 'conversation-item active' : 'conversation-item';
   const isRoom = conversation.type === 'group';
 
   let displayName = conversation.name;
@@ -25,19 +25,18 @@ const ConversationItem = ({ conversation, isActive, onSelect }: ConversationItem
 
   const avatarClassName = isRoom ? 'conversation-avatar room-avatar' : 'conversation-avatar';
   const avatarText = isRoom ? '#' : displayName.charAt(0);
-  const memberCount = conversation.participants.length;
-  const isOnline = !isRoom && isUserOnline;
+  const isOnline = !isRoom && isContactOnline;
   const unreadCount = conversation.unreadCount;
   const unreadText = unreadCount > 99 ? '99+' : String(unreadCount);
 
-  const onClickConversation = () => {
+  const handleConversationSelect = () => {
     if (onSelect !== undefined) {
       onSelect(conversation.id);
     }
   };
 
   return (
-    <div className={itemClassName} onClick={onClickConversation}>
+    <div className={conversationItemClassName} onClick={handleConversationSelect}>
       <span className="conversation-avatar-wrapper">
         <span className={avatarClassName}>{avatarText}</span>
         {!isRoom && (
@@ -53,9 +52,8 @@ const ConversationItem = ({ conversation, isActive, onSelect }: ConversationItem
         <div className="conversation-name-row">
           <span className="conversation-name">{displayName}</span>
           {isRoom && (
-            <span className="conversation-members" title={`${memberCount} thành viên`}>
+            <span className="conversation-members" title="Phòng chat">
               <Users size={12} />
-              {memberCount}
             </span>
           )}
         </div>

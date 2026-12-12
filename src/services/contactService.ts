@@ -1,6 +1,6 @@
 import { SOCKET_EVENTS } from '../constants/socket.constants';
-import { ensureAuthenticated } from './authSevices';
-import { sendSocket } from './websocket.service';
+import { ensureAuthenticated } from './authService';
+import { sendSocket } from './websocketService';
 
 interface UserStatusResponse {
     status: boolean;

@@ -8,7 +8,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { ROUTE_PATHS } from '../../routes/routePaths';
-import { logoutUser } from '../../services/authSevices';
+import { logoutUser } from '../../services/authService';
 
 export interface NavigationProps {
   currentPath?: string;

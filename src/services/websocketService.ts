@@ -170,7 +170,6 @@ export const sendSocket = async <T>(
   return requestPromise;
 };
 
-/** Send an event whose server response is a broadcast/forward to other users, not an ACK to this client. */
 export const sendSocketOneWay = async (
   event: SocketEvent,
   data?: Record<string, unknown>,

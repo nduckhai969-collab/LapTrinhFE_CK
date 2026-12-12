@@ -1,7 +1,7 @@
 import { User } from 'lucide-react';
 import viteLogo from '../../assets/vite.svg';
 import { mockCurrentUser } from '../../data/mockData';
-import { getAuthSession } from '../../services/authSevices';
+import { getAuthSession } from '../../services/authService';
 
 export interface HeaderProps {
   title?: string;

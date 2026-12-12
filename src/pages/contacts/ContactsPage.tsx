@@ -6,8 +6,9 @@ import ContactList from '../../components/contacts/ContactList';
 import SearchInput from '../../components/common/SearchInput';
 import type { Contact } from '../../types/contact.types';
 import { checkUserExists, checkUserOnline } from '../../services/contactService';
-import { getAuthSession } from '../../services/authSevices';
+import { getAuthSession } from '../../services/authService';
 import { ROUTE_PATHS } from '../../routes/routePaths';
+import { DateTimeHelper } from '../../utils/datetime';
 
 const STORAGE_PREFIX = 'connectchat_contacts:';
 
@@ -182,7 +183,7 @@ const ContactsPage = () => {
       userId: session.username,
       contactUserId: username,
       nickname: username,
-      createdAt: new Date().toISOString(),
+      createdAt: DateTimeHelper.now().toIsoString(),
       user: {
         id: username,
         fullName: username,
