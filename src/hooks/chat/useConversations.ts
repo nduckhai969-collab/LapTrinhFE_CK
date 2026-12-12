@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import type { Conversation, User } from '../../types';
 import { mapChatListToConversations } from '../../mappers/conversationMapper';
-import { getUserList } from '../../services/authService';
+import { getAuthSession, getUserList } from '../../services/authService';
+import { loadStartedConversations } from '../../services/conversationStorage';
 
 export interface UseConversationsResult {
   conversations: Conversation[];
@@ -41,7 +42,22 @@ export function useConversations(): UseConversationsResult {
     getUserList()
       .then((entries) => {
         if (isCurrent) {
-          setConversations(mapChatListToConversations(entries));
+          const serverConversations = mapChatListToConversations(entries);
+          const username = getAuthSession()?.username;
+          const savedConversations = username === undefined
+            ? []
+            : loadStartedConversations(username);
+          const serverDirectNames = new Set(
+            serverConversations
+              .filter((conversation) => conversation.type === 'direct')
+              .map((conversation) => conversation.name?.toLowerCase()),
+          );
+          setConversations([
+            ...serverConversations,
+            ...savedConversations.filter((conversation) =>
+              !serverDirectNames.has(conversation.name?.toLowerCase()),
+            ),
+          ]);
         }
       })
       .catch((error: unknown) => {

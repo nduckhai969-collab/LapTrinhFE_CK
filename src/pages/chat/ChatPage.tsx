@@ -50,7 +50,9 @@ const ChatPage = () => {
   useOnlineStatusPolling(conversations);
   useRouterConversationSelection({
     conversations,
+    isLoadingConversations,
     onConversationSelected: setSelectedConversationId,
+    onConversationAdded: appendConversationIfMissing,
   });
 
   const {

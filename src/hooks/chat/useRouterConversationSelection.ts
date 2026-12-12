@@ -1,11 +1,15 @@
 import { useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import type { Conversation } from '../../types';
+import { PEOPLE_TYPE } from '../../constants/app.constants';
+import { createPlaceholderUser } from '../../mappers/conversationMapper';
 import { ROUTE_PATHS } from '../../routes/routePaths';
 
 export interface UseRouterConversationSelectionOptions {
   conversations: Conversation[];
+  isLoadingConversations: boolean;
   onConversationSelected: (id: string) => void;
+  onConversationAdded: (conversation: Conversation) => void;
 }
 
 interface RouterConversationState {
@@ -16,24 +20,24 @@ interface RouterConversationState {
 export function useRouterConversationSelection(
   options: UseRouterConversationSelectionOptions,
 ): void {
-  const { conversations, onConversationSelected } = options;
+  const {
+    conversations,
+    isLoadingConversations,
+    onConversationSelected,
+    onConversationAdded,
+  } = options;
   const location = useLocation();
   const navigate = useNavigate();
+  const { conversationId: routeConversationId } = useParams();
 
   useEffect(() => {
     const routerState = location.state as RouterConversationState | null;
-    if (routerState === null) {
-      return;
-    }
-
-    const notificationId = routerState.notificationConversationId;
-    const contactName = routerState.openContact;
-    if (typeof notificationId !== 'string' && typeof contactName !== 'string') {
-      return;
-    }
-    if (conversations.length === 0) {
-      return;
-    }
+    const notificationId = routerState?.notificationConversationId;
+    const contactName = routeConversationId !== undefined
+      ? (routeConversationId.startsWith(`${PEOPLE_TYPE}:`)
+        ? routeConversationId.slice(2)
+        : routeConversationId.startsWith('1:') ? '' : routeConversationId)
+      : typeof routerState?.openContact === 'string' ? routerState.openContact.trim() : '';
 
     if (typeof notificationId === 'string') {
       const matchingConversation = conversations.find(
@@ -41,16 +45,49 @@ export function useRouterConversationSelection(
       );
       if (matchingConversation !== undefined) {
         onConversationSelected(matchingConversation.id);
+        navigate(ROUTE_PATHS.CHAT, { replace: true, state: null });
+      } else if (!isLoadingConversations) {
+        navigate(ROUTE_PATHS.CHAT, { replace: true, state: null });
       }
-    } else if (typeof contactName === 'string') {
-      const existingConversation = conversations.find(
-        (conversation) => conversation.type === 'direct' && conversation.name === contactName,
-      );
-      if (existingConversation !== undefined) {
-        onConversationSelected(existingConversation.id);
-      }
+      return;
     }
 
-    navigate(ROUTE_PATHS.CHAT, { replace: true, state: null });
-  }, [conversations, location.state, navigate, onConversationSelected]);
+    if (contactName !== '') {
+      if (isLoadingConversations) return;
+      const existingConversation = conversations.find(
+        (conversation) => conversation.type === 'direct'
+          && conversation.name?.toLowerCase() === contactName.toLowerCase(),
+      );
+      if (existingConversation === undefined) {
+        const newConversation: Conversation = {
+          id: `${PEOPLE_TYPE}:${contactName}`,
+          type: 'direct',
+          name: contactName,
+          participants: [createPlaceholderUser(contactName)],
+          unreadCount: 0,
+          updatedAt: new Date().toISOString(),
+        };
+        onConversationAdded(newConversation);
+        onConversationSelected(newConversation.id);
+      } else {
+        onConversationSelected(existingConversation.id);
+      }
+      navigate(ROUTE_PATHS.CHAT, { replace: true, state: null });
+      return;
+    }
+
+    if (routeConversationId !== undefined && routeConversationId.startsWith('1:')) {
+      const room = conversations.find((conversation) => conversation.id === routeConversationId);
+      if (room !== undefined) onConversationSelected(room.id);
+      if (!isLoadingConversations) navigate(ROUTE_PATHS.CHAT, { replace: true, state: null });
+    }
+  }, [
+    conversations,
+    isLoadingConversations,
+    location.state,
+    navigate,
+    onConversationAdded,
+    onConversationSelected,
+    routeConversationId,
+  ]);
 }

@@ -3,6 +3,8 @@ import type { RefObject } from 'react';
 import type { Conversation, Message, User } from '../../types';
 import { PAGINATION } from '../../constants/app.constants';
 import { chatService } from '../../services/chatService';
+import { getAuthSession } from '../../services/authService';
+import { saveStartedConversation } from '../../services/conversationStorage';
 import { DateTimeHelper } from '../../utils/datetime';
 
 export interface UseConversationMessagesOptions {
@@ -103,6 +105,14 @@ export function useConversationMessages(
     setMessageErrorState('');
     try {
       const sentMessage = await chatService.sendMessage(conversation, content);
+      const session = getAuthSession();
+      if (session !== null) {
+        saveStartedConversation(session.username, {
+          ...conversation,
+          lastMessage: sentMessage,
+          updatedAt: sentMessage.createdAt,
+        });
+      }
       setMessages((current) => (current.some((message) => message.id === sentMessage.id)
         ? current
         : [...current, sentMessage]));

@@ -217,7 +217,10 @@ const ContactsPage = () => {
   };
 
   const handleOpenContact = (username: string) => {
-    navigate(ROUTE_PATHS.CHAT, { state: { openContact: username } });
+    navigate(ROUTE_PATHS.CHAT_CONVERSATION.replace(
+      ':conversationId',
+      encodeURIComponent(username),
+    ));
   };
 
   return (
