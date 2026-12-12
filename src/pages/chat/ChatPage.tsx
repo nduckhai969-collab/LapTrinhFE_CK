@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import type { Conversation, CreateConversationPayload, Message, User } from '../../types';
 import SearchInput from '../../components/common/SearchInput';
@@ -15,12 +15,30 @@ import { ROOM_TYPE } from '../../constants/app.constants';
 import { useOnlineStatusPolling } from '../../hooks/useOnlineStatusPolling';
 import { onSocketMessage } from '../../services/websocket.service';
 import { getConversationMessages, mapIncomingChatResponse, sendConversationMessage } from '../../services/chatService';
+import { loadStartedConversations, saveStartedConversation } from '../../services/conversationStorage';
+import { ROUTE_PATHS } from '../../routes/routePaths';
 import './chat.css';
 
 const ChatPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const { conversationId: routeConversationId } = useParams();
+  const routeState = location.state as {
+    notificationConversationId?: unknown;
+    openContact?: unknown;
+  } | null;
+  const routedUsername = routeConversationId !== undefined
+    ? (routeConversationId.startsWith('0:') ? routeConversationId.slice(2) : routeConversationId)
+    : typeof routeState?.openContact === 'string' ? routeState.openContact.trim() : '';
+  const routedConversationId = typeof routeState?.notificationConversationId === 'string'
+    ? routeState.notificationConversationId
+    : routeConversationId === undefined
+      ? routedUsername ? `0:${routedUsername}` : null
+      : routeConversationId.startsWith('0:') || routeConversationId.startsWith('1:')
+        ? routeConversationId
+        : `0:${routeConversationId}`;
   const session = getAuthSession();
+  const sessionUsername = session?.username ?? null;
   const currentUserId = session?.username ?? mockCurrentUser.id;
   const senderNames: Record<string, string> = {
     [currentUserId]: session?.username ?? mockCurrentUser.fullName,
@@ -28,7 +46,8 @@ const ChatPage = () => {
   mockUsers.forEach((user) => {
     senderNames[user.id] = user.fullName;
   });
-  const [selectedConversationId, setSelectedConversationId] = useState<string | null>(null);
+  const [manualSelectedConversationId, setManualSelectedConversationId] = useState<string | null>(null);
+  const selectedConversationId = routedConversationId ?? manualSelectedConversationId;
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isCreateRoomOpen, setIsCreateRoomOpen] = useState(false);
@@ -40,22 +59,16 @@ const ChatPage = () => {
   const [searchValue, setSearchValue] = useState('');
   const selectedConversation = conversations.find(
     (conversation) => conversation.id === selectedConversationId,
-  ) ?? null;
+  ) ?? (routedUsername === '' ? undefined : conversations.find((conversation) =>
+    conversation.type === 'direct'
+      && conversation.name?.toLowerCase() === routedUsername.toLowerCase(),
+  )) ?? null;
 
   useEffect(() => {
-    const routeState = location.state as { notificationConversationId?: unknown } | null;
-    const conversationId = routeState?.notificationConversationId;
-    if (typeof conversationId !== 'string' || conversations.length === 0) return;
-
-    const applyRouteSelection = () => {
-      if (conversations.some((conversation) => conversation.id === conversationId)) {
-        setSelectedConversationId(conversationId);
-      }
-    };
-
-    applyRouteSelection();
-    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
-  }, [conversations, location.pathname, location.search, location.state, navigate]);
+    if (routeState != null && routeConversationId === undefined) {
+      navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    }
+  }, [location.pathname, location.search, navigate, routeConversationId, routeState]);
 
   useEffect(() => {
     let isCurrent = true;
@@ -85,7 +98,37 @@ const ChatPage = () => {
           };
         });
 
-        setConversations(serverConversations);
+        const savedConversations = sessionUsername === null
+          ? []
+          : loadStartedConversations(sessionUsername);
+        const serverNames = new Set(
+          serverConversations
+            .filter((conversation) => conversation.type === 'direct')
+            .map((conversation) => conversation.name?.toLowerCase()),
+        );
+        const localOnlyConversations = savedConversations.filter(
+          (conversation) => !serverNames.has(conversation.name?.toLowerCase()),
+        );
+        const mergedConversations = [...serverConversations, ...localOnlyConversations];
+        if (routedUsername !== '' && !mergedConversations.some((conversation) =>
+          conversation.type === 'direct'
+            && conversation.name?.toLowerCase() === routedUsername.toLowerCase(),
+        )) {
+          mergedConversations.unshift({
+            id: `0:${routedUsername}`,
+            type: 'direct',
+            name: routedUsername,
+            participants: [{
+              id: routedUsername,
+              fullName: routedUsername,
+              email: '',
+              status: 'offline',
+            }],
+            unreadCount: 0,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        setConversations(mergedConversations);
       })
       .catch((error: unknown) => {
         if (isCurrent) {
@@ -103,7 +146,7 @@ const ChatPage = () => {
     return () => {
       isCurrent = false;
     };
-  }, []);
+  }, [routedUsername, sessionUsername]);
 
   useOnlineStatusPolling(conversations);
 
@@ -171,7 +214,10 @@ const ChatPage = () => {
     );
 
   const handleSelectConversation = (id: string) => {
-    setSelectedConversationId(id);
+    setManualSelectedConversationId(id);
+    if (routedConversationId !== null) {
+      navigate(ROUTE_PATHS.CHAT, { replace: true, state: null });
+    }
     setConversations((prevConversations) =>
       prevConversations.map((conversation) => {
         if (conversation.id === id && conversation.unreadCount > 0) {
@@ -189,6 +235,13 @@ const ChatPage = () => {
     setMessageError('');
     try {
       const sentMessage = await sendConversationMessage(selectedConversation, content);
+      if (session !== null) {
+        saveStartedConversation(session.username, {
+          ...selectedConversation,
+          lastMessage: sentMessage,
+          updatedAt: sentMessage.createdAt,
+        });
+      }
       setMessages((current) => current.some((message) => message.id === sentMessage.id)
         ? current
         : [...current, sentMessage]);
@@ -225,7 +278,7 @@ const ChatPage = () => {
     };
 
     setConversations((prevConversations) => [newConversation, ...prevConversations]);
-    setSelectedConversationId(newConversation.id);
+    setManualSelectedConversationId(newConversation.id);
   };
 
   const handleRenameConversation = (id: string, name: string) => {
@@ -244,7 +297,7 @@ const ChatPage = () => {
       prevConversations.filter((conversation) => conversation.id !== id),
     );
     if (selectedConversationId === id) {
-      setSelectedConversationId(null);
+      setManualSelectedConversationId(null);
     }
     setIsDetailOpen(false);
   };
