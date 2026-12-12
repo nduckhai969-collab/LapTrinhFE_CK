@@ -4,24 +4,26 @@ import { X } from 'lucide-react';
 export interface CreateRoomModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreate?: (roomName: string) => void;
+  onCreate?: (roomName: string) => void | Promise<void>;
 }
 
 const CreateRoomModal = ({ isOpen, onClose, onCreate }: CreateRoomModalProps) => {
   const [roomName, setRoomName] = useState('');
   const [error, setError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) {
     return null;
   }
 
-  const resetAndClose = () => {
+  const resetAndClose = (afterSubmission = false) => {
+    if (isSubmitting && !afterSubmission) return;
     setRoomName('');
     setError('');
     onClose();
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const trimmedName = roomName.trim();
 
     if (trimmedName === '') {
@@ -29,21 +31,32 @@ const CreateRoomModal = ({ isOpen, onClose, onCreate }: CreateRoomModalProps) =>
       return;
     }
 
-    if (onCreate !== undefined) {
-      onCreate(trimmedName);
+    if (onCreate === undefined) {
+      resetAndClose(true);
+      return;
     }
-    resetAndClose();
+
+    setIsSubmitting(true);
+    setError('');
+    try {
+      await onCreate(trimmedName);
+      setIsSubmitting(false);
+      resetAndClose(true);
+    } catch (submitError: unknown) {
+      setIsSubmitting(false);
+      setError(submitError instanceof Error ? submitError.message : 'Không thể tạo phòng.');
+    }
   };
 
   return (
-    <div className="modal-overlay" onClick={resetAndClose}>
+    <div className="modal-overlay" onClick={() => resetAndClose()}>
       <div className="modal-card" onClick={(event) => event.stopPropagation()}>
         <div className="modal-header">
           <h2 className="modal-title">Tạo phòng chat</h2>
           <button
             type="button"
             className="modal-close-button"
-            onClick={resetAndClose}
+            onClick={() => resetAndClose()}
             title="Đóng"
           >
             <X size={18} />
@@ -60,6 +73,7 @@ const CreateRoomModal = ({ isOpen, onClose, onCreate }: CreateRoomModalProps) =>
               className="form-input"
               value={roomName}
               placeholder="Nhập tên phòng..."
+              disabled={isSubmitting}
               onChange={(event) => {
                 setRoomName(event.target.value);
                 setError('');
@@ -67,15 +81,19 @@ const CreateRoomModal = ({ isOpen, onClose, onCreate }: CreateRoomModalProps) =>
             />
           </div>
 
+          <p className="form-hint">
+            Bạn sẽ là chủ phòng và thành viên đầu tiên. API hiện tại chưa hỗ trợ mời thêm thành viên.
+          </p>
+
           {error !== '' && <p className="form-error">{error}</p>}
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="modal-button modal-button-secondary" onClick={resetAndClose}>
+          <button type="button" className="modal-button modal-button-secondary" onClick={() => resetAndClose()} disabled={isSubmitting}>
             Hủy
           </button>
-          <button type="button" className="modal-button modal-button-primary" onClick={handleSubmit}>
-            Tạo phòng
+          <button type="button" className="modal-button modal-button-primary" onClick={() => { void handleSubmit(); }} disabled={isSubmitting}>
+            {isSubmitting ? 'Đang tạo...' : 'Tạo phòng'}
           </button>
         </div>
       </div>

@@ -34,18 +34,14 @@ export function useRoomManagement(options: UseRoomManagementOptions): UseRoomMan
   const createRoom = useCallback(async (roomName: string) => {
     const { onConversationSelected, onError } = optionsRef.current;
     onError('');
-    try {
-      await roomService.createRoom(roomName);
+    await roomService.createRoom(roomName);
 
-      const refreshedConversations = await refreshConversations();
-      const createdConversation = refreshedConversations.find(
-        (conversation) => conversation.type === 'group' && conversation.name === roomName,
-      );
-      if (createdConversation !== undefined) {
-        onConversationSelected(createdConversation.id);
-      }
-    } catch (error: unknown) {
-      onError(error instanceof Error ? error.message : 'Không tạo được phòng.');
+    const refreshedConversations = await refreshConversations();
+    const createdConversation = refreshedConversations.find(
+      (conversation) => conversation.type === 'group' && conversation.name === roomName.trim(),
+    );
+    if (createdConversation !== undefined) {
+      onConversationSelected(createdConversation.id);
     }
   }, [refreshConversations]);
 

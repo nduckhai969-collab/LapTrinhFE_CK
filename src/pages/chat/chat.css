@@ -558,6 +558,16 @@
   color: #dc2626;
 }
 
+.form-hint {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f5f7fb;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .modal-footer {
   display: flex;
   justify-content: flex-end;
