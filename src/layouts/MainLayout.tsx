@@ -6,8 +6,8 @@ import Navigation from '../components/layout/Navigation';
 import { useAppDispatch } from '../hooks/useAppDispatch';
 import { useAppSelector } from '../hooks/useAppSelector';
 import { addNotification, setNotifications } from '../store/notification/notificationActions';
-import { getAuthSession, ensureAuthenticated } from '../services/authSevices';
-import { onSocketMessage } from '../services/websocket.service';
+import { getAuthSession, ensureAuthenticated } from '../services/authService';
+import { onSocketMessage } from '../services/websocketService';
 import { SOCKET_EVENTS } from '../constants/socket.constants';
 import { createChatNotification, isIncomingChatData, readNotifications, saveNotification } from '../services/notificationService';
 

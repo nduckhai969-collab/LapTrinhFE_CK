@@ -1,6 +1,6 @@
 import { SOCKET_EVENTS } from '../constants/socket.constants';
 import type { OnlineStatusResponse } from '../types/presence.types';
-import { sendSocket } from './websocket.service';
+import { sendSocket } from './websocketService';
 
 class OnlineStatusService {
   private lastRequest: Promise<unknown> = Promise.resolve();

@@ -1,7 +1,7 @@
 import type { Message } from './message.types';
 import type { User } from './user.types';
 
-export interface ConversationItem {
+export interface ChatListEntryRaw {
   name: string;
   type: 0 | 1;
   actionTime: string;
@@ -23,13 +23,6 @@ export interface Conversation {
   isMuted?: boolean;
   createdAt?: string;
   updatedAt: string;
-}
-
-export interface CreateConversationPayload {
-  type: ConversationType;
-  participantIds: string[];
-  name?: string;
-  avatar?: string;
 }
 
 export interface UpdateConversationPayload {

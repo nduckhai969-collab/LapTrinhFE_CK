@@ -1,4 +1,4 @@
-import type { ConversationItem } from '../../types/conversation.types';
+import type { ChatListEntryRaw } from '../../types/conversation.types';
 import {
   RESET_CONVERSATION,
   SET_ACTIVE_CONVERSATION,
@@ -10,7 +10,7 @@ import {
 import type { ConversationAction } from './conversationActions';
 
 export interface ConversationState {
-  conversations: ConversationItem[];
+  conversations: ChatListEntryRaw[];
   activeConversationName: string | null;
   keyword: string;
   isLoading: boolean;

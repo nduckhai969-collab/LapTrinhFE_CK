@@ -6,7 +6,7 @@ import {
   ensureAuthenticated,
   getAuthSession,
   onSessionExpired,
-} from '../services/authSevices';
+} from '../services/authService';
 import AuthLayout from '../layouts/AuthLayout';
 import MainLayout from '../layouts/MainLayout';
 

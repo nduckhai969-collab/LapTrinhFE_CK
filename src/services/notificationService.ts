@@ -1,4 +1,5 @@
 import type { Notification } from '../types/notification.types';
+import { DateTimeHelper } from '../utils/datetime';
 
 const STORAGE_KEY = 'connectchat_notifications';
 
@@ -65,7 +66,7 @@ export function createChatNotification(
     title: isRoom ? `Tin nhắn mới trong ${chat.to}` : `Tin nhắn từ ${chat.name}`,
     content: chat.mes,
     isRead: false,
-    createdAt: chat.createAt ?? new Date().toISOString(),
+    createdAt: chat.createAt ?? DateTimeHelper.now().toIsoString(),
     data: {
       conversationId: `${chat.type}:${conversationName}`,
       senderId: chat.name,

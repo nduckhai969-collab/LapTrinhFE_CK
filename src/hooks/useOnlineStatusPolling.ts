@@ -1,11 +1,11 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { Conversation } from '../types/conversation.types';
 import {
   ONLINE_POLL_INTERVAL_MS,
   ONLINE_STATUS_ERROR_MESSAGE,
 } from '../constants/presence.constants';
-import { onlineStatusService } from '../services/OnlineStatusService';
-import { ensureAuthenticated } from '../services/authSevices';
+import { onlineStatusService } from '../services/onlineStatusService';
+import { ensureAuthenticated } from '../services/authService';
 import {
   setOnlineError,
   setOnlineLoading,
@@ -33,9 +33,24 @@ export function useOnlineStatusPolling(conversations: Conversation[]): void {
     [conversations],
   );
 
+  const contactUsernamesKey = useMemo(
+    function buildContactKey() {
+      return [...contactUsernames].sort().join('\u0000');
+    },
+    [contactUsernames],
+  );
+
+  const contactUsernamesRef = useRef(contactUsernames);
+  useEffect(
+    function keepLatestContactUsernames() {
+      contactUsernamesRef.current = contactUsernames;
+    },
+    [contactUsernames],
+  );
+
   useEffect(
     function startOnlineStatusPolling() {
-      if (contactUsernames.length === 0) {
+      if (contactUsernamesKey === '') {
         return;
       }
 
@@ -56,7 +71,7 @@ export function useOnlineStatusPolling(conversations: Conversation[]): void {
             return true;
           }
 
-          for (const username of contactUsernames) {
+          for (const username of contactUsernamesRef.current) {
             try {
               const isOnline = await onlineStatusService.checkOnline(username);
               if (!isActive) {
@@ -97,6 +112,6 @@ export function useOnlineStatusPolling(conversations: Conversation[]): void {
 
       return stopPolling;
     },
-    [contactUsernames, dispatch],
+    [contactUsernamesKey, dispatch],
   );
 }

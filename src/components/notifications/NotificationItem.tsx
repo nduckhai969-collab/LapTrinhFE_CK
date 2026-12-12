@@ -1,4 +1,5 @@
 import type { Notification } from '../../types/notification.types';
+import { DateTimeHelper } from '../../utils/datetime';
 import { Bell, MessageCircle, Users } from 'lucide-react';
 
 export interface NotificationItemProps {
@@ -11,10 +12,7 @@ const NotificationItem = ({ notification, onMarkAsRead, onSelect }: Notification
   const Icon = notification.type === 'message'
     ? MessageCircle
     : notification.type === 'friend_request' ? Users : Bell;
-  const createdAt = new Date(notification.createdAt);
-  const timeLabel = Number.isNaN(createdAt.getTime())
-    ? ''
-    : new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(createdAt);
+  const timeLabel = DateTimeHelper.from(notification.createdAt).formatNotification();
 
   const handleClick = () => {
     if (!notification.isRead) onMarkAsRead?.(notification.id);

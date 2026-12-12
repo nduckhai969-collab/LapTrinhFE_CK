@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { registerUser } from '../../services/authSevices';
+import { registerUser } from '../../services/authService';
 
 const RegisterPage = () => {
   const navigate = useNavigate();
